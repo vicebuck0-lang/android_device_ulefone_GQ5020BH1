@@ -1,0 +1,118 @@
+name: Build TWRP vendor_boot (GQ5020BH1)
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - twrp-12.1
+
+permissions:
+  contents: read
+
+env:
+  ALLOW_MISSING_DEPENDENCIES: "true"
+  LC_ALL: C
+  USE_CCACHE: "1"
+  CCACHE_DIR: /home/runner/.ccache
+  MANIFEST_URL: https://github.com/minimal-manifest-twrp/platform_manifest_twrp_aosp.git
+  MANIFEST_BRANCH: twrp-12.1
+  DEVICE_PATH: device/ulefone/GQ5020BH1
+  DEVICE_NAME: GQ5020BH1
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 360
+    steps:
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
+            /usr/local/share/boost "$AGENT_TOOLSDIRECTORY" /opt/hostedtoolcache/CodeQL || true
+          sudo apt-get clean
+          df -h
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            git-core gnupg flex bison build-essential zip curl zlib1g-dev \
+            gcc-multilib g++-multilib libc6-dev-i386 libncurses5-dev \
+            x11proto-core-dev libx11-dev lib32z1-dev libgl1-mesa-dev \
+            libxml2-utils xsltproc unzip fontconfig python3 python-is-python3 \
+            bc ccache libssl-dev rsync xz-utils coreutils
+          mkdir -p ~/bin
+          curl -fsSL https://storage.googleapis.com/git-repo-downloads/repo -o ~/bin/repo
+          chmod +x ~/bin/repo
+          echo "$HOME/bin" >> "$GITHUB_PATH"
+
+      - name: Git config
+        run: |
+          git config --global user.name "GitHub Actions"
+          git config --global user.email "actions@github.com"
+          git config --global color.ui false
+
+      - name: Restore ccache
+        uses: actions/cache@v4
+        with:
+          path: /home/runner/.ccache
+          key: ccache-twrp-GQ5020BH1-${{ github.ref_name }}
+          restore-keys: |
+            ccache-twrp-GQ5020BH1-
+
+      - name: Init and sync TWRP source
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/twrp" && cd "$GITHUB_WORKSPACE/twrp"
+          repo init --depth=1 -u "$MANIFEST_URL" -b "$MANIFEST_BRANCH"
+          repo sync -c --no-clone-bundle --no-tags -j"$(nproc)" 2>&1 | tee "$GITHUB_WORKSPACE/sync.log"
+
+      - name: Checkout device tree into source
+        uses: actions/checkout@v4
+        with:
+          path: twrp/device/ulefone/GQ5020BH1
+
+      - name: Decode prebuilt kernel/dtb/dtbo
+        run: |
+          cd "$GITHUB_WORKSPACE/twrp/device/ulefone/GQ5020BH1/prebuilt"
+          cat kernel.xz.b64.part* | base64 -d | xz -d > kernel
+          cat dtb.img.xz.b64.part* | base64 -d | xz -d > dtb.img
+          cat dtbo.img.xz.b64.part* | base64 -d | xz -d > dtbo.img
+          echo "883358fa663c914738ae90b662e71651a67df994889f9c341c8dbdc34d41da5c  kernel" | sha256sum -c -
+          echo "591e455d147fcf658f4bbc336a6cf2a6ebd70184daada660e3e5b23cacbf84b3  dtb.img" | sha256sum -c -
+          echo "7f093c4696c415f241b6b3cd2a30b52316342b03bf764390dd4278860153a4bd  dtbo.img" | sha256sum -c -
+          ls -lh kernel dtb.img dtbo.img
+
+      - name: Build vendorbootimage
+        run: |
+          cd "$GITHUB_WORKSPACE/twrp"
+          ccache -M 10G || true
+          export ALLOW_MISSING_DEPENDENCIES=true
+          . build/envsetup.sh
+          lunch twrp_GQ5020BH1-eng
+          mka vendorbootimage 2>&1 | tee "$GITHUB_WORKSPACE/build.log"
+          ls -lh out/target/product/GQ5020BH1/vendor_boot.img
+          sha256sum out/target/product/GQ5020BH1/vendor_boot.img | tee "$GITHUB_WORKSPACE/vendor_boot.sha256"
+
+      - name: Upload vendor_boot artifact
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: twrp-vendor_boot-GQ5020BH1-${{ github.run_number }}
+          path: |
+            twrp/out/target/product/GQ5020BH1/vendor_boot.img
+            twrp/out/target/product/GQ5020BH1/recovery.img
+            twrp/out/target/product/GQ5020BH1/vendor_ramdisk*.img
+            vendor_boot.sha256
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Upload build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log-GQ5020BH1-${{ github.run_number }}
+          path: |
+            build.log
+            sync.log
+          if-no-files-found: ignore
+          retention-days: 14
