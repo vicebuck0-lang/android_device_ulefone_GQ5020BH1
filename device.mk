@@ -11,9 +11,14 @@
 LOCAL_PATH := device/ulefone/GQ5020BH1
 
 PRODUCT_USE_DYNAMIC_PARTITIONS := true
-PRODUCT_SHIPPING_API_LEVEL := 35
-# Vendor/odm build SDK is 33 (Android 13 base) while system is Android 15;
-# verified from ro.vendor.build.version.sdk / ro.build.version.sdk.
+# Device shipped with API 35 (Android 15; vendor/odm build SDK is 33,
+# verified from ro.vendor.build.version.sdk / ro.build.version.sdk), but
+# this tree builds on the twrp-12.1 branch (PLATFORM_SDK_VERSION 32).
+# PRODUCT_SHIPPING_API_LEVEL must not exceed BOARD_SYSTEMSDK_VERSIONS
+# (which defaults to PLATFORM_SDK_VERSION) or config.mk aborts lunch with
+# "BOARD_SYSTEMSDK_VERSIONS (32) must all be greater than or equal to
+# PRODUCT_SHIPPING_API_LEVEL (35)". Cap it at the branch SDK for the build.
+PRODUCT_SHIPPING_API_LEVEL := 32
 
 AB_OTA_PARTITIONS += \
     boot \
