@@ -93,6 +93,20 @@ BOARD_MOVE_RECOVERY_RESOURCES_TO_VENDOR_BOOT := true
 # BOARD_<group>_PARTITION_LIST and aborts on system_dlkm. The stock partition
 # still exists on-device; it is just not declared to this build branch.
 BOARD_DYNAMIC_PARTITION_LIST := system system_ext product vendor vendor_dlkm odm_dlkm
+# vendor/product/system_ext are separate logical partitions (verified in
+# fstab + lpdump), not directories under system. Without these, twrp-12.1
+# board_config.mk defaults TARGET_COPY_OUT_VENDOR to system/vendor, so
+# BOARD_USES_VENDORIMAGE stays empty and system/core/rootdir creates
+# root/vendor as a symlink to /system/vendor in the baseline ramdisk.
+# Recovery-variant vendor modules (boot HAL impl etc.) install into a real
+# recovery/root/vendor directory, and the recovery ramdisk rsync of the
+# baseline ramdisk over recovery/root then fails: "could not make way for
+# new symlink: root/vendor / cannot delete non-empty directory: root/vendor"
+# (run #4, 2027-01-01). TARGET_COPY_OUT_VENDOR := vendor sets
+# BOARD_USES_VENDORIMAGE, so root/vendor is a directory and rsync merges.
+TARGET_COPY_OUT_VENDOR := vendor
+TARGET_COPY_OUT_PRODUCT := product
+TARGET_COPY_OUT_SYSTEM_EXT := system_ext
 # Verified 2026-12-16 from lpdump (dump/lpdump.txt): metadata version 10.2,
 # header flag virtual_ab_device, groups main_a/main_b each max 9661579264,
 # super block device 9663676416 (difference = 2097152 metadata reserve).
