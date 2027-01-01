@@ -1,0 +1,21 @@
+# TWRP-format fstab, built from stock recovery.fstab + by-name (2026-12-16).
+# No recovery partition exists; recovery lives in vendor_boot.
+/boot emmc /dev/block/by-name/boot flags=slotselect;backup=1;flashimg=1;display="Boot"
+/vendor_boot emmc /dev/block/by-name/vendor_boot flags=slotselect;backup=1;flashimg=1;display="Vendor Boot"
+/init_boot emmc /dev/block/by-name/init_boot flags=slotselect;backup=1;flashimg=1;display="Init Boot"
+/dtbo emmc /dev/block/by-name/dtbo flags=slotselect;backup=1;flashimg=1;display="DTBO"
+/vbmeta emmc /dev/block/by-name/vbmeta flags=slotselect;backup=1;flashimg=1;display="VBMeta"
+/vbmeta_system emmc /dev/block/by-name/vbmeta_system flags=slotselect;backup=1;flashimg=1;display="VBMeta System"
+/vbmeta_vendor emmc /dev/block/by-name/vbmeta_vendor flags=slotselect;backup=1;flashimg=1;display="VBMeta Vendor"
+/metadata f2fs /dev/block/by-name/metadata flags=backup=1;display="Metadata"
+/data f2fs /dev/block/by-name/userdata flags=fileencryption=aes-256-xts:aes-256-cts:v2+inlinecrypt_optimized;metadata_encryption=aes-256-xts;keydirectory=/metadata/vold/metadata_encryption
+/system erofs system flags=slotselect;logical;backup=1;display="System"
+/system_ext erofs system_ext flags=slotselect;logical;backup=1;display="System Ext"
+/vendor erofs vendor flags=slotselect;logical;backup=1;display="Vendor"
+/product erofs product flags=slotselect;logical;backup=1;display="Product"
+/vendor_dlkm erofs vendor_dlkm flags=slotselect;logical;backup=1;display="Vendor DLKM"
+/odm_dlkm erofs odm_dlkm flags=slotselect;logical;backup=1;display="ODM DLKM"
+/system_dlkm erofs system_dlkm flags=slotselect;logical;backup=1;display="System DLKM"
+# TODO/VERIFY external SD / USB-OTG device paths on-device
+# /external_sd auto /dev/block/mmcblk1p1 flags=storage;wipeingui;removable;display="Micro SD"
+# /usb_otg auto /dev/block/sda1 flags=storage;wipeingui;removable;display="USB-OTG"
