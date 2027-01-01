@@ -84,7 +84,8 @@ BOARD_USES_RECOVERY_AS_BOOT := false
 BOARD_MOVE_RECOVERY_RESOURCES_TO_VENDOR_BOOT := true
 # TODO/VERIFY branch variable name for recovery ramdisk fragment in vendor_boot;
 # stock uses a single platform fragment containing recovery, not a type-2 fragment.
-PRODUCT_USE_DYNAMIC_PARTITIONS := true
+# PRODUCT_USE_DYNAMIC_PARTITIONS is set in device.mk; assigning it here
+# aborts lunch on twrp-12.1 (readonly variable, run #1 log).
 # Logical partitions verified in stock fstab + lpdump (erofs/ext4, slotselect):
 # system system_ext product vendor vendor_dlkm odm_dlkm system_dlkm.
 # system_dlkm is omitted from the build list: twrp-12.1 config.mk only allows
