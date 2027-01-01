@@ -107,6 +107,14 @@ BOARD_DYNAMIC_PARTITION_LIST := system system_ext product vendor vendor_dlkm odm
 TARGET_COPY_OUT_VENDOR := vendor
 TARGET_COPY_OUT_PRODUCT := product
 TARGET_COPY_OUT_SYSTEM_EXT := system_ext
+# vendor_dlkm/odm_dlkm are also separate logical partitions (fstab + lpdump).
+# Declaring their image FS types below without these copy-outs defaults them
+# to vendor/vendor_dlkm and vendor/odm_dlkm, and twrp-12.1 board_config.mk
+# check_image_config then aborts: "TARGET_COPY_OUT_VENDOR_DLKM must be set
+# to 'vendor_dlkm' to use a vendor_dlkm image" (run #6, 2027-01-01, line 691;
+# odm_dlkm would fail the same way at line 760).
+TARGET_COPY_OUT_VENDOR_DLKM := vendor_dlkm
+TARGET_COPY_OUT_ODM_DLKM := odm_dlkm
 
 # Declaring separate product/system_ext copy-outs makes twrp-12.1
 # board_config.mk require an image file system type for each logical
