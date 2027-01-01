@@ -107,6 +107,22 @@ BOARD_DYNAMIC_PARTITION_LIST := system system_ext product vendor vendor_dlkm odm
 TARGET_COPY_OUT_VENDOR := vendor
 TARGET_COPY_OUT_PRODUCT := product
 TARGET_COPY_OUT_SYSTEM_EXT := system_ext
+
+# Declaring separate product/system_ext copy-outs makes twrp-12.1
+# board_config.mk require an image file system type for each logical
+# partition (run #5, 2027-01-01: "If TARGET_COPY_OUT_PRODUCT is 'product',
+# either BOARD_PREBUILT_PRODUCTIMAGE or BOARD_PRODUCTIMAGE_FILE_SYSTEM_TYPE
+# must be set"). Stock logical partitions are erofs (fstab.mt6835, with ext4
+# fallback entries); this build only produces vendorbootimage, so these
+# declarations satisfy config validation and no system/vendor/product image
+# is built from them. ext4 is used because it is unambiguously supported by
+# the twrp-12.1 build system.
+BOARD_SYSTEMIMAGE_FILE_SYSTEM_TYPE := ext4
+BOARD_VENDORIMAGE_FILE_SYSTEM_TYPE := ext4
+BOARD_PRODUCTIMAGE_FILE_SYSTEM_TYPE := ext4
+BOARD_SYSTEM_EXTIMAGE_FILE_SYSTEM_TYPE := ext4
+BOARD_VENDOR_DLKMIMAGE_FILE_SYSTEM_TYPE := ext4
+BOARD_ODM_DLKMIMAGE_FILE_SYSTEM_TYPE := ext4
 # Verified 2026-12-16 from lpdump (dump/lpdump.txt): metadata version 10.2,
 # header flag virtual_ab_device, groups main_a/main_b each max 9661579264,
 # super block device 9663676416 (difference = 2097152 metadata reserve).
