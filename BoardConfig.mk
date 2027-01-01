@@ -10,6 +10,12 @@
 
 DEVICE_PATH := device/ulefone/GQ5020BH1
 
+# Building with the TWRP minimal manifest (twrp-12.1): vendor-side modules
+# such as bootctrl.mt6835 are not in the manifest, and recovery/root files
+# can duplicate PRODUCT_COPY_FILES destinations.
+ALLOW_MISSING_DEPENDENCIES := true
+BUILD_BROKEN_DUP_RULES := true
+
 # Architecture (verified: ro.product.cpu.abilist=arm64-v8a,armeabi-v7a,armeabi)
 TARGET_ARCH := arm64
 TARGET_ARCH_VARIANT := armv8-a
@@ -39,12 +45,16 @@ TARGET_BOARD_INFO_FILE := $(DEVICE_PATH)/board-info.txt
 #   platform fragment (type 1, unnamed) that also contains recovery
 #   (system/bin/recovery, init.recovery.mt6835.rc, modules.load.recovery),
 #   DTB 181850 B, cmdline below, no bootconfig.
-BOARD_BOOTIMG_HEADER_VERSION := 4
-BOARD_VENDOR_BOOTIMG_HEADER_VERSION := 4
+# twrp-12.1 build/make only recognizes BOARD_BOOT_HEADER_VERSION; without it
+# BUILDING_VENDOR_BOOT_IMAGE stays empty and board_config.mk aborts with
+# "Should not set BOARD_MOVE_RECOVERY_RESOURCES_TO_VENDOR_BOOT if not
+# building vendor_boot image" (run #2 failure, 2027-01-01).
+BOARD_BOOT_HEADER_VERSION := 4
 BOARD_KERNEL_PAGESIZE := 4096
 BOARD_KERNEL_BASE := 0x40000000
 BOARD_KERNEL_CMDLINE := bootopt=64S3,32N2,64N2
-BOARD_MKBOOTIMG_ARGS += --header_version $(BOARD_BOOTIMG_HEADER_VERSION)
+BOARD_MKBOOTIMG_ARGS += --header_version $(BOARD_BOOT_HEADER_VERSION)
+BOARD_MKBOOTIMG_ARGS += --dtb $(DEVICE_PATH)/prebuilt/dtb.img
 BOARD_MKBOOTIMG_ARGS += --vendor_cmdline "$(BOARD_KERNEL_CMDLINE)"
 BOARD_MKBOOTIMG_ARGS += --pagesize $(BOARD_KERNEL_PAGESIZE) --base $(BOARD_KERNEL_BASE)
 BOARD_MKBOOTIMG_ARGS += --kernel_offset 0x00000000 --ramdisk_offset 0x26f00000
@@ -59,8 +69,12 @@ TARGET_PREBUILT_DTB := $(DEVICE_PATH)/prebuilt/dtb.img
 BOARD_PREBUILT_DTBOIMAGE := $(DEVICE_PATH)/prebuilt/dtbo.img
 # ^ present: stock dtbo_a trimmed to header total_size 113305 B
 #   (1 DT entry, 113241 B, page 2048); partition itself is 8388608 B
-BOARD_INCLUDE_DTB_IN_BOOTIMG := true
-BOARD_INCLUDE_RECOVERY_DTBO := true
+# NOTE: do not set BOARD_INCLUDE_DTB_IN_BOOTIMG here: on twrp-12.1 that makes
+# vendor_boot depend on $(PRODUCT_OUT)/dtb.img, which only has a build rule
+# when BOARD_PREBUILT_DTBIMAGE_DIR is set (kernel build output). The prebuilt
+# DTB is passed to mkbootimg directly via --dtb above instead.
+# BOARD_INCLUDE_RECOVERY_DTBO is for header-v2 recovery images; dtbo is its
+# own partition here, so it is not set either.
 BOARD_RAMDISK_USE_LZ4 := true
 
 # A/B, Virtual A/B, dynamic partitions (verified from getprop + fstab.mt6835)
@@ -72,7 +86,12 @@ BOARD_MOVE_RECOVERY_RESOURCES_TO_VENDOR_BOOT := true
 # stock uses a single platform fragment containing recovery, not a type-2 fragment.
 PRODUCT_USE_DYNAMIC_PARTITIONS := true
 # Logical partitions verified in stock fstab + lpdump (erofs/ext4, slotselect):
-BOARD_DYNAMIC_PARTITION_LIST := system system_ext product vendor vendor_dlkm odm_dlkm system_dlkm
+# system system_ext product vendor vendor_dlkm odm_dlkm system_dlkm.
+# system_dlkm is omitted from the build list: twrp-12.1 config.mk only allows
+# system vendor product system_ext odm vendor_dlkm odm_dlkm in
+# BOARD_<group>_PARTITION_LIST and aborts on system_dlkm. The stock partition
+# still exists on-device; it is just not declared to this build branch.
+BOARD_DYNAMIC_PARTITION_LIST := system system_ext product vendor vendor_dlkm odm_dlkm
 # Verified 2026-12-16 from lpdump (dump/lpdump.txt): metadata version 10.2,
 # header flag virtual_ab_device, groups main_a/main_b each max 9661579264,
 # super block device 9663676416 (difference = 2097152 metadata reserve).
