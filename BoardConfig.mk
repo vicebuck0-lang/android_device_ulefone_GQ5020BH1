@@ -82,8 +82,14 @@ AB_OTA_UPDATER := true
 TARGET_NO_RECOVERY := true
 BOARD_USES_RECOVERY_AS_BOOT := false
 BOARD_MOVE_RECOVERY_RESOURCES_TO_VENDOR_BOOT := true
-# TODO/VERIFY branch variable name for recovery ramdisk fragment in vendor_boot;
-# stock uses a single platform fragment containing recovery, not a type-2 fragment.
+# Pack recovery as its own (type-2) ramdisk fragment in vendor_boot.
+# Without this, run #7 "succeeded" with a ~186KB vendor_boot containing
+# no recovery at all. Stock uses a single platform fragment containing
+# recovery; the built recovery fragment is meant to be repacked into /
+# referenced against the stock vendor_boot (platform modules) rather
+# than flashing a bare built image. Var verified in build/make
+# board_config.mk + core/Makefile (twrp-12.1/fox_12.1 base).
+BOARD_INCLUDE_RECOVERY_RAMDISK_IN_VENDOR_BOOT := true
 # PRODUCT_USE_DYNAMIC_PARTITIONS is set in device.mk; assigning it here
 # aborts lunch on twrp-12.1 (readonly variable, run #1 log).
 # Logical partitions verified in stock fstab + lpdump (erofs/ext4, slotselect):
