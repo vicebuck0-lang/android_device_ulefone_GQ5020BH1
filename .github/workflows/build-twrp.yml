@@ -1,11 +1,25 @@
-name: Build TWRP vendor_boot (GQ5020BH1)
+# OrangeFox replacement for .github/workflows/build-twrp.yml
+# Huna: replace the whole contents of .github/workflows/build-twrp.yml in
+# vicebuck0-lang/android_device_ulefone_GQ5020BH1 with this file (Muse's
+# GitHub connector cannot push workflow files). Committing it on main
+# triggers the first OrangeFox build. Do not flash anything it produces
+# without a separate decision and a stock vendor_boot backup.
+# PREREQUISITE (2027-01-01 run #7 finding): TWRP run #7 "succeeded" but
+# vendor_boot.img was ~186KB (header + empty ramdisk + DTB only, no
+# recovery ramdisk fragment, no platform modules). Before using this
+# workflow, BoardConfig must gain BOARD_INCLUDE_RECOVERY_RAMDISK_IN_VENDOR_BOOT
+# (verify it exists on fox_12.1) and a plan for the stock platform
+# fragment/modules (repack into stock vendor_boot or
+# FOX_REFERENCE_VENDOR_BOOT_IMAGE) -- flashing a bare built vendor_boot
+# would break normal Android boot. The size guard below fails the build
+# if vendor_boot.img is implausibly small again.
+name: Build OrangeFox vendor_boot (GQ5020BH1)
 
 on:
   workflow_dispatch:
   push:
     branches:
       - main
-      - twrp-12.1
 
 permissions:
   contents: read
@@ -15,10 +29,9 @@ env:
   LC_ALL: C
   USE_CCACHE: "1"
   CCACHE_DIR: /home/runner/.ccache
-  MANIFEST_URL: https://github.com/minimal-manifest-twrp/platform_manifest_twrp_aosp.git
-  MANIFEST_BRANCH: twrp-12.1
   DEVICE_PATH: device/ulefone/GQ5020BH1
   DEVICE_NAME: GQ5020BH1
+  FOX_BUILD_DEVICE: GQ5020BH1
 
 jobs:
   build:
@@ -40,7 +53,7 @@ jobs:
             gcc-multilib g++-multilib libc6-dev-i386 libncurses5-dev \
             x11proto-core-dev libx11-dev lib32z1-dev libgl1-mesa-dev \
             libxml2-utils xsltproc unzip fontconfig python3 python-is-python3 \
-            bc ccache libssl-dev rsync xz-utils coreutils
+            bc ccache libssl-dev rsync xz-utils coreutils aria2
           mkdir -p ~/bin
           curl -fsSL https://storage.googleapis.com/git-repo-downloads/repo -o ~/bin/repo
           chmod +x ~/bin/repo
@@ -56,24 +69,25 @@ jobs:
         uses: actions/cache@v4
         with:
           path: /home/runner/.ccache
-          key: ccache-twrp-GQ5020BH1-${{ github.ref_name }}
+          key: ccache-orangefox-GQ5020BH1-${{ github.ref_name }}
           restore-keys: |
-            ccache-twrp-GQ5020BH1-
+            ccache-orangefox-GQ5020BH1-
 
-      - name: Init and sync TWRP source
+      - name: Sync OrangeFox fox_12.1 source
         run: |
-          mkdir -p "$GITHUB_WORKSPACE/twrp" && cd "$GITHUB_WORKSPACE/twrp"
-          repo init --depth=1 -u "$MANIFEST_URL" -b "$MANIFEST_BRANCH"
-          repo sync -c --no-clone-bundle --no-tags -j"$(nproc)" 2>&1 | tee "$GITHUB_WORKSPACE/sync.log"
+          git clone https://gitlab.com/OrangeFox/sync.git "$GITHUB_WORKSPACE/OrangeFox_sync"
+          cd "$GITHUB_WORKSPACE/OrangeFox_sync"
+          ./orangefox_sync.sh --branch 12.1 --path "$GITHUB_WORKSPACE/fox_12.1" 2>&1 | tee "$GITHUB_WORKSPACE/sync.log"
+          df -h
 
       - name: Checkout device tree into source
         uses: actions/checkout@v4
         with:
-          path: twrp/device/ulefone/GQ5020BH1
+          path: fox_12.1/device/ulefone/GQ5020BH1
 
       - name: Decode prebuilt kernel/dtb/dtbo
         run: |
-          cd "$GITHUB_WORKSPACE/twrp/device/ulefone/GQ5020BH1/prebuilt"
+          cd "$GITHUB_WORKSPACE/fox_12.1/device/ulefone/GQ5020BH1/prebuilt"
           cat kernel.xz.b64.part* | base64 -d | xz -d > kernel
           cat dtb.img.xz.b64.part* | base64 -d | xz -d > dtb.img
           cat dtbo.img.xz.b64.part* | base64 -d | xz -d > dtbo.img
@@ -82,26 +96,45 @@ jobs:
           echo "7f093c4696c415f241b6b3cd2a30b52316342b03bf764390dd4278860153a4bd  dtbo.img" | sha256sum -c -
           ls -lh kernel dtb.img dtbo.img
 
-      - name: Build vendorbootimage
+      - name: Build OrangeFox vendorbootimage
         run: |
-          cd "$GITHUB_WORKSPACE/twrp"
+          cd "$GITHUB_WORKSPACE/fox_12.1"
           ccache -M 10G || true
           export ALLOW_MISSING_DEPENDENCIES=true
+          export FOX_BUILD_DEVICE=GQ5020BH1
           . build/envsetup.sh
           lunch twrp_GQ5020BH1-eng
-          mka vendorbootimage 2>&1 | tee "$GITHUB_WORKSPACE/build.log"
-          ls -lh out/target/product/GQ5020BH1/vendor_boot.img
+          mka adbd vendorbootimage 2>&1 | tee "$GITHUB_WORKSPACE/build.log"
+          ls -lh out/target/product/GQ5020BH1/
+          ls -lh out/target/product/GQ5020BH1/vendor_boot.img \
+                 out/target/product/GQ5020BH1/vendor_ramdisk*.img \
+                 out/target/product/GQ5020BH1/vendor_ramdisk_recovery.cpio 2>/dev/null || true
+          # Size guard: stock vendor ramdisk alone is 27MB compressed;
+          # a real recovery vendor_boot must be multi-MB. Run #7 TWRP
+          # produced ~186KB (empty ramdisk + DTB) and still "succeeded".
+          SIZE=$(stat -c%s out/target/product/GQ5020BH1/vendor_boot.img)
+          echo "vendor_boot.img size: $SIZE bytes"
+          if [ "$SIZE" -lt 5242880 ]; then
+            echo "::error::vendor_boot.img is only $SIZE bytes -- recovery ramdisk fragment missing, do not flash"
+            exit 1
+          fi
+          if [ "$SIZE" -gt 67108864 ]; then
+            echo "::error::vendor_boot.img $SIZE exceeds partition size 67108864"
+            exit 1
+          fi
           sha256sum out/target/product/GQ5020BH1/vendor_boot.img | tee "$GITHUB_WORKSPACE/vendor_boot.sha256"
 
-      - name: Upload vendor_boot artifact
+      - name: Upload OrangeFox artifact
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: twrp-vendor_boot-GQ5020BH1-${{ github.run_number }}
+          name: orangefox-vendor_boot-GQ5020BH1-${{ github.run_number }}
           path: |
-            twrp/out/target/product/GQ5020BH1/vendor_boot.img
-            twrp/out/target/product/GQ5020BH1/recovery.img
-            twrp/out/target/product/GQ5020BH1/vendor_ramdisk*.img
+            fox_12.1/out/target/product/GQ5020BH1/vendor_boot.img
+            fox_12.1/out/target/product/GQ5020BH1/OrangeFox*.zip
+            fox_12.1/out/target/product/GQ5020BH1/OrangeFox*.img
+            fox_12.1/out/target/product/GQ5020BH1/vendor_ramdisk*.img
+            fox_12.1/out/target/product/GQ5020BH1/vendor_ramdisk_recovery.cpio
             vendor_boot.sha256
           if-no-files-found: warn
           retention-days: 30
